@@ -39,6 +39,21 @@ git clone https://github.com/Dr4ux0/twm-titans-war-macro.git "$HOME/twm"
 > [!WARNING]
 > **Não use o `easyinstall.sh` para instalar este fork.** Ele baixa o código de `ueliton.surge.sh`, e não deste repositório, por HTTP e sem verificação de integridade.
 
+### Deu erro no `easyinstall.sh`?
+
+Se a instalação pelo `easyinstall.sh` do projeto original falhar, instale as dependências acima e clone este fork.
+
+Caso a pasta `twm` já exista, renomeie-a antes, para o `git clone` não falhar:
+
+```sh
+cd "$HOME"
+mv twm twm-antigo
+git clone https://github.com/Dr4ux0/twm-titans-war-macro.git twm
+sh twm/play.sh
+```
+
+Se a pasta não existir, pule a linha do `mv`.
+
 ## Como usar
 
 ### 1. Iniciar
@@ -117,6 +132,6 @@ rm -rf "$HOME/.ueliton/twm"   # configurações e dados de sessão
 
 Projeto original: Copyright (c) 2019-2026 **Ueliton Alves Dos Santos**. Colaborador: @_hviegas.
 
-Colaborador deste fork: @Dr4ux0 (documentação).
+Colaborador deste fork: [@Dr4ux0](https://github.com/Dr4ux0) (documentação).
 
 Distribuído sob a licença [Creative Commons Atribuição-NãoComercial-CompartilhaIgual 4.0 Internacional (CC BY-NC-SA 4.0)](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.pt-br). Este fork mantém a mesma licença: é preciso dar crédito, indicar as alterações e não usar para fins comerciais.
