@@ -1,0 +1,127 @@
+# $HOME/$twm_dir/check.sh
+# (c) 2019-26 Ueliton Alves
+# License: CC BY-NC-SA 4.0
+
+check_missions()
+{
+    printf "$(G_T "Checking Missions")...\n"
+
+    (
+        w3m -cookie -o http_proxy=$PROXY -o accept_encoding=UTF-8 -debug -dump_source "${URL}/quest/" -o user_agent="$vUserAgent" > $TMP/SRC
+    ) > /dev/null 2>&1 &
+    time_exit 20
+
+    #open chests
+    if grep -o -E "/quest/openChest/(1|2)/[?]r=[0-9]+" $TMP/SRC; then
+        click=$(grep -o -E "/quest/openChest/(1|2)/[?]r=[0-9]+" $TMP/SRC)
+
+        (
+            w3m -cookie -o http_proxy=$PROXY -o accept_encoding=UTF-8 -debug -dump_source "${URL}/quest/$click" -o user_agent="$vUserAgent" > $TMP/SRC
+        ) > /dev/null 2>&1 &
+        time_exit 20
+
+        printf "${GREEN_BLACK}$(G_T "Chest opened") (✔)${COLOR_RESET}\n"
+    fi
+
+    (
+        w3m -cookie -o http_proxy=$PROXY -o accept_encoding=UTF-8 -debug -dump_source "${URL}/quest/$click" -o user_agent="$vUserAgent" > $TMP/SRC
+    ) > /dev/null 2>&1 &
+    time_exit 20
+
+    #collect quests
+    i=0
+    while [ $i -lt 15 ]; do
+
+        if grep -o -E "/quest/end/${i}[?]r=[0-9]+" $TMP/SRC; then
+            click=$(grep -o -E "/quest/end/${i}[?]r=[0-9]+" $TMP/SRC | sed -n '1p')
+
+            if [ $i -eq 11 ]; then
+                (
+                    w3m -cookie -o http_proxy=$PROXY -o accept_encoding=UTF-8 -debug -dump_source "$URL/train" -o user_agent="$vUserAgent" | grep -o -E ': <b>[0-9]{1,3}</b>' | grep -o -E '[0-9]{1,3}' > $TMP/SKILLS
+                ) > /dev/null 2>&1 &
+
+                if [ "$(cat $TMP/SKILLS)" -ge 50 ]; then
+                    echo "Skills: $(cat $TMP/SKILLS)"
+                else
+                    i=$((i + 1))
+                fi
+
+            fi
+
+            (
+                w3m -cookie -o http_proxy=$PROXY -o accept_encoding=UTF-8 -debug -dump_source "${URL}${click}" -o user_agent="$vUserAgent" > $TMP/SRC
+            ) > /dev/null 2>&1 &
+            time_exit 20
+
+            printf "${GREEN_BLACK}$(G_T "Mission Completed") (✔)${COLOR_RESET}\n"
+        fi
+
+        i=$((i + 1))
+    done
+
+    #collect rewards
+    (
+        w3m -cookie -o http_proxy=$PROXY -o accept_encoding=UTF-8 -debug -dump_source "${URL}/relic/reward/" -o user_agent="$vUserAgent" > $TMP/SRC
+    ) > /dev/null 2>&1 &
+    time_exit 20
+
+    i=0
+
+    while [ $i -lt 11 ]; do
+
+        if grep -o -E "/relic/reward/${i}/[?]r=[0-9]+" $TMP/SRC; then
+            click=$(grep -o -E "/relic/reward/${i}/[?]r=[0-9]+" $TMP/SRC | sed -n '1p')
+
+            (
+                w3m -cookie -o http_proxy=$PROXY -o accept_encoding=UTF-8 -debug -dump_source "${URL}${click}" -o user_agent="$vUserAgent" > $TMP/SRC
+            ) > /dev/null 2>&1 &
+            time_exit 20
+
+            printf "${GREEN_BLACK}$(G_T "Relic collected") (✔)${COLOR_RESET}\n"
+        fi
+
+        i=$((i + 1))
+    done
+
+    #collect collections
+    # (
+    # w3m -cookie -o http_proxy=$PROXY
+    # ) >/dev/null 2>&1 &
+    # time_exit 20
+
+    # if grep -o -E "/collector/reward/
+    # click=$(grep -o -E '/collector/r
+
+    #  (
+    # w3m -cookie -o http_proxy=$PROX
+    #  ) >/dev/null 2>&1 &
+    #  time_exit 20
+    #
+    # printf "${GREEN_BLACK}$(G_T "Col
+    # fi
+
+    printf "${GREEN_BLACK}$(G_T "Missions") (✔)${COLOR_RESET}\n"
+}
+
+apply_event()
+{
+    #/apply to fight
+    event="$@"
+
+    (
+        w3m -cookie -o http_proxy=$PROXY -o accept_encoding=UTF-8 -debug -dump_source "${URL}/$event/" -o user_agent="$vUserAgent" > $TMP/SRC
+    ) > /dev/null 2>&1 &
+    time_exit 20
+
+    if grep -o -E "/$event/enter(Game|Fight)/[?]r[=][0-9]+" $TMP/SRC; then
+        APPLY=$(grep -o -E "/$event/enter(Game|Fight)/[?]r[=][0-9]+" $TMP/SRC)
+
+        (
+            w3m -cookie -o http_proxy=$PROXY -o accept_encoding=UTF-8 -debug -dump_source "${URL}${APPLY}" -o user_agent="$vUserAgent" > $TMP/SRC
+        ) > /dev/null 2>&1 &
+        time_exit 20
+
+        printf "${BLACK_YELLOW}$(G_T "Applied for battle") (✔)${COLOR_RESET}\n"
+    fi
+
+}

@@ -1,0 +1,241 @@
+#!/bin/sh
+# shellcheck shell=busybox
+# totxt - Adiciona ou remove extensão .txt dos arquivos MTWM (ignora userAgent.txt e o próprio script)
+# Uso: sh totxt [a|r|s]
+# Copyright (c) 2026 Ueliton Alves Dos Santos
+# Licensed under CC BY-NC-SA 4.0
+
+# Cores
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+RED='\033[0;31m'
+NC='\033[0m'
+
+# Função para perguntar o diretório
+ask_directory()
+{
+    printf "\n%s\n" "$HOME"
+    printf "Diretório atual: %s\n" "$(pwd)"
+    printf "\nDiretório a processar (Enter para usar o atual): "
+    dir=$(dd bs=512 count=1 2> /dev/null)
+    dir=$(printf %s "$dir" | tr -d '\r\n')
+
+    if [ -z "$dir" ]; then
+        MTWM_DIR="$(pwd)"
+        printf "%bUsando diretório atual: %s%b\n" "$GREEN" "$MTWM_DIR" "$NC"
+    elif [ -d "$dir" ]; then
+        MTWM_DIR="$dir"
+        printf "%bUsando diretório: %s%b\n" "$GREEN" "$MTWM_DIR" "$NC"
+    else
+        printf "%bDiretório inválido: %s%b\n" "$RED" "$dir" "$NC"
+        exit 1
+    fi
+}
+
+# Função para sincronizar com o Termux
+sync_to_termux()
+{
+    if [ -d "/data/data/com.termux/files/usr/bin" ]; then
+        printf "\n%bAmbiente Termux detectado. Sincronizando arquivos...%b\n" "$YELLOW" "$NC"
+
+        ORIGEM_SYNC="$MTWM_DIR/"
+        DESTINO_SYNC="/storage/emulated/0/Download/termux_home/$(basename "$MTWM_DIR")"
+
+        # Verificar se o diretório de destino existe
+        if [ ! -d "/storage/emulated/0/Download" ]; then
+            echo "Executando termux-setup-storage..."
+            termux-setup-storage 2> /dev/null
+            sleep 2
+        fi
+
+        # Criar o diretório de destino se não existir
+        if [ ! -d "$DESTINO_SYNC" ]; then
+            echo "Criando diretório $DESTINO_SYNC..."
+            mkdir -p "$DESTINO_SYNC"
+        fi
+
+        echo "Sincronizando $MTWM_DIR para $DESTINO_SYNC..."
+        if rsync -av --delete --no-links --safe-links \
+            --exclude=".git" \
+            --exclude="*.pyc" \
+            --exclude="__pycache__" \
+            "$ORIGEM_SYNC" "$DESTINO_SYNC"; then
+            printf "%bSincronização concluída!%b\n" "$GREEN" "$NC"
+            printf "%bArquivos disponíveis em: %s%b\n" "$GREEN" "$DESTINO_SYNC" "$NC"
+        else
+            printf "%bErro durante a sincronização!%b\n" "$RED" "$NC"
+        fi
+    fi
+}
+
+# Função para adicionar .txt
+add_txt()
+{
+    printf "%bAdicionando extensão .txt aos arquivos (ignorando userAgent.txt, LANGUAGE.txt, readme.txt e totxt)...%b\n" "$YELLOW" "$NC"
+    cd "$MTWM_DIR" || exit 1
+    chmod -x ./*.sh 2> /dev/null
+    chmod -x ./*.lib 2> /dev/null
+
+    count=0
+    for file in *; do
+        # Ignora diretórios, arquivos já .txt, userAgent.txt, LANGUAGE.txt, readme.txt e o próprio script totxt
+        if [ -f "$file" ] && [ "$file" != "userAgent.txt" ] && [ "$file" != "LANGUAGE.txt" ] && [ "$file" != "readme.txt" ] && [ "$file" != "totxt" ]; then
+            case "$file" in
+                *.txt) ;;
+                *)
+                    mv "$file" "${file}.txt"
+                    echo "  $file -> ${file}.txt"
+                    count=$((count + 1))
+                    ;;
+            esac
+        fi
+    done
+    # Change the shebang lines for bash and Bourne shell scripts
+    for f in "$MTWM_DIR"/*.sh.txt; do
+        [ -f "$f" ] || continue
+        sed 's,#!/bin/bash,_Bash_,g;s,#!/bin/sh,_BourneShell_,g' "$f" > "${f}.tmp" && mv "${f}.tmp" "$f"
+    done 2> /dev/null
+    for f in "$MTWM_DIR"/*.lib.txt; do
+        [ -f "$f" ] || continue
+        sed 's,#!/bin/bash,_Bash_,g;s,#!/bin/sh,_BourneShell_,g' "$f" > "${f}.tmp" && mv "${f}.tmp" "$f"
+    done 2> /dev/null
+
+    ls "$MTWM_DIR"
+    printf "%bConcluído! %d arquivos renomeados.%b\n" "$GREEN" "$count" "$NC"
+    echo "Para reverter, execute: sh totxt r"
+
+    printf "\nOpen NotbookLM? (y/n)\n"
+    yesno=$(dd bs=512 count=1 2> /dev/null)
+    case "$yesno" in
+        y | Y | s | S)
+            # Sincronizar com Termux se estiver no ambiente
+            sync_to_termux
+            # Open a URL (decoded from base64)
+            url=$(echo 'aHR0cHM6Ly9ub3RlYm9va2xtLmdvb2dsZS5jb20vbm90ZWJvb2svYTFhYzc3MmItMTk2MS00ZmNlLTk0MzMtYTg4ZDY1NjYyNGRkP2F1dGh1c2VyPTA=' | base64 -d)
+            xdg-open "$url" 2> /dev/null
+            ;;
+        *)
+            exit 0
+            ;;
+    esac
+}
+
+# Função para remover .txt
+remove_txt()
+{
+    printf "%bRemovendo extensão .txt dos arquivos...%b\n" "$YELLOW" "$NC"
+    cd "$MTWM_DIR" || exit 1
+
+    count=0
+    for file in *.txt; do
+        if [ -f "$file" ]; then
+            # Remove apenas a última extensão .txt
+            newname="${file%.txt}"
+
+            # Proteção especial para userAgent.txt, LANGUAGE.txt, readme.txt e para o próprio script totxt
+            if [ "$newname" = "userAgent" ] || [ "$newname" = "LANGUAGE" ] || [ "$newname" = "readme" ] || [ "$newname" = "totxt" ]; then
+                printf "%b  Protegendo: %s -> mantido como está%b\n" "$YELLOW" "$file" "$NC"
+                continue
+            fi
+
+            # Se o arquivo resultante já existe, avisa
+            if [ -f "$newname" ]; then
+                printf "%bAVISO: %s já existe, pulando %s%b\n" "$RED" "$newname" "$file" "$NC"
+                continue
+            fi
+            mv "$file" "$newname"
+            echo "  $file -> $newname"
+            count=$((count + 1))
+        fi
+    done
+    # Restore the original shebang lines for bash and Bourne shell scripts
+    for f in "$MTWM_DIR"/*.sh; do
+        [ -f "$f" ] || continue
+        sed 's,_Bash_,#!/bin/bash,g;s,_BourneShell_,#!/bin/sh,g' "$f" > "${f}.tmp" && mv "${f}.tmp" "$f"
+    done 2> /dev/null
+    for f in "$MTWM_DIR"/*.lib; do
+        [ -f "$f" ] || continue
+        sed 's,_Bash_,#!/bin/bash,g;s,_BourneShell_,#!/bin/sh,g' "$f" > "${f}.tmp" && mv "${f}.tmp" "$f"
+    done 2> /dev/null
+
+    chmod 755 "$MTWM_DIR"/*.sh 2> /dev/null
+    ls "$MTWM_DIR"
+    printf "%bConcluído! %d arquivos restaurados.%b\n" "$GREEN" "$count" "$NC"
+    echo "Arquivos userAgent.txt e totxt permanecem inalterados."
+}
+
+# Função para mostrar status
+show_status()
+{
+    echo "Status atual da pasta $MTWM_DIR:"
+    echo ""
+
+    with_txt=0
+    without_txt=0
+    protected=0
+
+    cd "$MTWM_DIR" || exit 1
+
+    for file in *; do
+        if [ -f "$file" ]; then
+            if [ "$file" = "userAgent.txt" ] || [ "$file" = "LANGUAGE.txt" ] || [ "$file" = "readme.txt" ] || [ "$file" = "totxt" ]; then
+                echo "  📄 $file (protegido)"
+                protected=$((protected + 1))
+            else
+                case "$file" in
+                    *.txt)
+                        echo "  📄 $file"
+                        with_txt=$((with_txt + 1))
+                        ;;
+                    *)
+                        echo "  📄 $file"
+                        without_txt=$((without_txt + 1))
+                        ;;
+                esac
+            fi
+        fi
+    done
+
+    echo ""
+    echo "Resumo:"
+    echo "  Arquivos com .txt: $with_txt"
+    echo "  Arquivos sem .txt: $without_txt"
+    echo "  Arquivos protegidos: $protected (userAgent.txt, LANGUAGE.txt, readme.txt e totxt)"
+    echo ""
+
+    if [ "$with_txt" -eq 0 ] && [ "$without_txt" -gt 0 ]; then
+        printf "%bNenhum arquivo com extensão .txt%b\n" "$GREEN" "$NC"
+        echo "Execute 'sh totxt a' para adicionar .txt a todos (exceto userAgent.txt e totxt)"
+    elif [ "$without_txt" -eq 0 ] && [ "$with_txt" -gt 0 ]; then
+        printf "%bTodos os arquivos possuem extensão .txt%b\n" "$YELLOW" "$NC"
+        echo "Execute 'sh totxt r' para reverter (userAgent.txt e totxt permanecem)"
+    else
+        printf "%bEstado misto detectado%b\n" "$YELLOW" "$NC"
+    fi
+}
+
+# Menu principal
+case "$1" in
+    add | a | --add | -a)
+        ask_directory
+        add_txt
+        ;;
+    remove | r | --remove | -r | restore | revert)
+        ask_directory
+        remove_txt
+        ;;
+    status | s | --status | -s)
+        ask_directory
+        show_status
+        ;;
+    *)
+        echo "Uso: $0 [a|r|s]"
+        echo ""
+        echo "Comandos:"
+        echo "  a      - Adiciona .txt ao final de todos os arquivos (exceto userAgent.txt e totxt)"
+        echo "  r      - Remove a extensão .txt de todos os arquivos (userAgent.txt e totxt permanecem)"
+        echo "  s      - Mostra o estado atual dos arquivos"
+        echo ""
+        echo "Nota: userAgent.txt e totxt sempre são preservados"
+        ;;
+esac

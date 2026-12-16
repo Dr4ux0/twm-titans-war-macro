@@ -1,0 +1,642 @@
+#!/bin/sh
+# shellcheck disable=SC2086,SC2046,SC2164,SC2059
+
+# ==============================================================================
+# apt-cyg: install tool for Cygwin similar to debian apt-get
+# ==============================================================================
+# The MIT License (MIT)
+# Copyright (c) 2013 Trans-code Design
+# Copyright (c) 2005-9 Stephen Jungels
+#
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to deal
+# in the Software without restriction, including without limitation the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+#
+# The above copyright notice and this permission notice shall be included in
+# all copies or substantial portions of the Software.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+# THE SOFTWARE.
+
+# Licença Creative Commons
+# Este trabalho é licenciado sob a Licença Creative Commons Atribuição-NãoComercial-Compartilhamento
+# na mesma base 4.0 Internacional. (c) 2019-2026 Ueliton Alves Dos Santos (ueliton@disroot.org)
+# Para ver uma cópia desta licença, visite https://creativecommons.org/licenses/by-nc-sa/4.0/.
+
+# Configuração de Arquitetura (Substituição de HOSTTYPE)
+_arch=$(uname -m | sed 's/i6/x/')
+
+# Definição de Cores para Terminal
+RED='\e[1;31m'
+NC='\e[0m'
+
+usage="
+NAME
+  apt-cyg - gerenciador de pacotes para Cygwin
+
+SYNOPSIS
+  apt-cyg [operação] [opções] [alvos]
+
+DESCRIPTION
+  apt-cyg é uma utilidade de gerenciamento de pacotes que rastreia pacotes
+  instalados em um sistema Cygwin. Invocar apt-cyg envolve especificar
+  uma operação com quaisquer opções e alvos potenciais para operar.
+
+OPERATIONS
+  install     Instala pacote(s).
+  remove      Remove pacote(s) do sistema.
+  update      Baixa uma cópia fresca da lista de pacotes (setup.ini).
+  download    Recupera pacote(s) do servidor, mas não instala/atualiza.
+  show        Exibe informações sobre pacote(s).
+  depends     Produz árvore de dependências para um pacote.
+  rdepends    Produz árvore de pacotes que dependem do pacote nomeado.
+  list        Busca cada pacote instalado localmente por nomes que correspondam.
+  listall     Busca cada pacote na lista mestre (setup.ini).
+  category    Exibe todos os pacotes membros de uma categoria nomeada.
+  listfiles   Lista todos os arquivos de um pacote.
+  search      Busca pacotes baixados que possuem o arquivo especificado.
+  searchall   Busca no cygwin.com informações de arquivos sobre pacotes.
+  mirror      Define ou exibe o mirror atual.
+  cache       Define ou exibe o diretório de cache.
+
+OPTIONS
+  --nodeps    Pula verificação de dependências.
+  --version   Exibe versão e sai.
+"
+
+version="\
+apt-cyg version 1
+
+The MIT License (MIT)
+
+Copyright (c) 2005-9 Stephen Jungels
+"
+
+warn()
+{
+    printf "%b%s%b\n" "$RED" "$*" "$NC" >&2
+}
+
+wget_compat()
+{
+    _url="$1"
+    _out="${_url##*/}"
+    if command -v curl > /dev/null 2>&1; then
+        curl -L -O "$_url"
+    elif command -v w3m > /dev/null 2>&1; then
+        w3m -dump_source "$_url" > "$_out"
+    elif command -v lynx > /dev/null 2>&1; then
+        lynx -source "$_url" > "$_out"
+    else
+        warn "Erro: curl, w3m ou lynx não encontrados."
+        return 1
+    fi
+    unset _url _out
+}
+
+find_workspace()
+{
+    _rc="/etc/setup/setup.rc"
+
+    if [ ! -f "$_rc" ]; then
+        mkdir -p /etc/setup
+        printf "last-mirror\n\thttp://mirror.yandex.ru/cygwin\nlast-cache\n\t/var/cache/setup\n" > "$_rc"
+    fi
+
+    # Extração de valores após a chave, tratando espaços/tabs (POSIX compliant)
+    _mirror_line=$(grep "last-mirror" "$_rc")
+    _cache_line=$(grep "last-cache" "$_rc")
+
+    if [ -n "$_mirror_line" ]; then
+        mirror=$(sed -n '/last-mirror/{n;p;}' "$_rc" | sed 's/^[[:space:]]*//')
+    fi
+    [ -z "$mirror" ] && mirror="http://mirror.yandex.ru/cygwin"
+
+    if [ -n "$_cache_line" ]; then
+        cache=$(sed -n '/last-cache/{n;p;}' "$_rc" | sed 's/^[[:space:]]*//')
+    fi
+    [ -z "$cache" ] && cache="/var/cache/setup"
+
+    mirrordir=$(echo "$mirror" | sed 's/%2f/_/g; s/%3a/_/g; s/:/_/g; s/\//_/g')
+
+    work_dir="$cache/$mirrordir/$_arch"
+    mkdir -p "$work_dir"
+    cd "$work_dir" || {
+        warn "Não foi possível acessar $work_dir"
+        return 1
+    }
+    unset _rc _mirror_line _cache_line work_dir
+}
+
+get_setup()
+{
+    [ -f setup.ini ] && mv setup.ini setup.ini-save
+    printf "Obtendo setup.ini do mirror...\n"
+    if wget_compat "$mirror/$_arch/setup.bz2"; then
+        if [ -f setup.bz2 ]; then
+            bunzip2 -f setup.bz2
+            mv setup setup.ini
+            printf "Concluído: setup.ini atualizado.\n"
+        else
+            [ -f setup.ini-save ] && mv setup.ini-save setup.ini
+            warn "Falha no download do setup.bz2."
+            return 1
+        fi
+    else
+        [ -f setup.ini-save ] && mv setup.ini-save setup.ini
+        return 1
+    fi
+}
+
+apt_update()
+{
+    find_workspace && get_setup
+}
+
+apt_show()
+{
+    find_workspace || return 1
+    for _p in "$@"; do
+        if ! sed -n "/^@ $_p$/,/^$/p" setup.ini | grep -v "^@ $_p$"; then
+            echo "Unable to locate package $_p"
+        fi
+    done
+    unset _p
+}
+
+apt_list()
+{
+    if [ $# -gt 0 ]; then
+        for _p in "$@"; do
+            sed -n '2,$p' /etc/setup/installed.db | grep "^$_p " | cut -d' ' -f1
+        done
+    else
+        sed -n '2,$p' /etc/setup/installed.db | cut -d' ' -f1
+    fi
+    unset _p
+}
+
+apt_listall()
+{
+    find_workspace || return 1
+    for _p in "$@"; do
+        sed -n '/^@ /p' setup.ini | cut -d' ' -f2 | grep "$_p"
+    done
+    unset _p
+}
+
+apt_search()
+{
+    echo "Searching downloaded packages..."
+    for _p in "$@"; do
+        _key=$(command -v "$_p" 2> /dev/null | sed 's,/,,')
+        [ -z "$_key" ] && _key="$_p"
+        for _manifest in /etc/setup/*.lst.gz; do
+            if [ -f "$_manifest" ] && gzip -cd "$_manifest" | grep -q "$_key"; then
+                echo "$_manifest" | sed 's,/etc/setup/,,; s,.lst.gz,,'
+            fi
+        done
+    done
+    unset _p _key _manifest
+}
+
+apt_category()
+{
+    find_workspace || return 1
+    for _p in "$@"; do
+        sed -n "/^@ /,/^@/p" setup.ini | grep -B1 "category:.*$_p" | grep "^@" | cut -d' ' -f2
+    done
+    unset _p
+}
+
+_print_deps()
+{
+    _pkg="$1"
+    _prefix="$2"
+
+    _block=$(sed -n "/^@ $_pkg$/,/^@/p" setup.ini)
+    if [ -n "$_block" ]; then
+        _requires=$(echo "$_block" | grep "^requires:" | sed 's/requires: //')
+        if [ -n "$_requires" ]; then
+            for _dep in $_requires; do
+                echo "${_prefix}$_dep"
+                _print_deps "$_dep" "$_prefix> "
+            done
+        fi
+    fi
+    unset _pkg _prefix _block _requires _dep
+}
+
+apt_depends()
+{
+    find_workspace || return 1
+    for _p in "$@"; do
+        _print_deps "$_p" ""
+    done
+    unset _p
+}
+
+_process_rdeps()
+{
+    _target="$1"
+    _prefix="$2"
+
+    echo "${_prefix}$_target"
+
+    set -- $(sed -n "/^@ /,/^@/p" setup.ini)
+    _current_pkg=""
+    while [ $# -gt 0 ]; do
+        _line="$1"
+        shift
+        if echo "$_line" | grep -q "^@ "; then
+            _current_pkg=$(echo "$_line" | cut -d' ' -f2)
+        elif echo "$_line" | grep -q "^requires:.*$_target"; then
+            if [ "$_current_pkg" != "$_target" ]; then
+                _process_rdeps "$_current_pkg" "$_prefix< "
+            fi
+        fi
+    done
+    unset _target _prefix _line _current_pkg
+}
+
+apt_rdepends()
+{
+    find_workspace || return 1
+    for _p in "$@"; do
+        _process_rdeps "$_p" ""
+    done
+    unset _p
+}
+
+_download()
+{
+    pkg="$1"
+
+    sed -n "/^@ $pkg$/,/^@/p" setup.ini > desc
+    if [ ! -s desc ]; then
+        echo "Unable to locate package $pkg"
+        rm -f desc
+        return 1
+    fi
+
+    # Usar set -- para parsing (padrão POSIX)
+    set -- $(grep "^install:" desc)
+    _pkg_path="$2"
+    _pkg_digest="$4"
+
+    _dn=$(dirname "$_pkg_path")
+    _bn=$(basename "$_pkg_path")
+
+    case ${#_pkg_digest} in
+        32) _hash="md5sum" ;;
+        128) _hash="sha512sum" ;;
+        *) _hash="" ;;
+    esac
+
+    mkdir -p "$cache/$mirrordir/$_dn"
+    cd "$cache/$mirrordir/$_dn" || {
+        rm -f desc
+        return 1
+    }
+
+    if [ ! -f "$_bn" ] || ([ -n "$_hash" ] && ! $_hash -c "$_pkg_digest  $_bn" 2> /dev/null); then
+        wget_compat "$mirror/$_dn/$_bn" || {
+            rm -f desc
+            cd - > /dev/null || cd "$OLDPWD" || return 1
+            return 1
+        }
+        if [ -n "$_hash" ] && ! $_hash -c "$_pkg_digest  $_bn" 2> /dev/null; then
+            warn "Hash verification failed for $_bn"
+            rm -f desc
+            cd - > /dev/null || cd "$OLDPWD" || return 1
+            return 1
+        fi
+    fi
+
+    tar tf "$_bn" | gzip > /etc/setup/"$pkg.lst.gz"
+    cd - > /dev/null || cd "$OLDPWD" || return 1
+    echo "$_dn $_bn" > /tmp/dwn
+    rm -f desc
+    unset pkg _pkg_path _pkg_digest _dn _bn _hash
+}
+
+apt_install()
+{
+    [ $# -eq 0 ] && {
+        warn "Nenhum pacote especificado."
+        return 1
+    }
+
+    find_workspace || return 1
+
+    for pkg in "$@"; do
+        if grep -q "^$pkg " /etc/setup/installed.db 2> /dev/null; then
+            echo "Package $pkg is already installed, skipping"
+            continue
+        fi
+
+        echo "Installing $pkg"
+
+        if ! _download "$pkg"; then
+            echo "Failed to download $pkg"
+            continue
+        fi
+
+        # Usar set -- em vez de read
+        set -- $(cat /tmp/dwn)
+        _dn="$1"
+        _bn="$2"
+        echo "Unpacking..."
+
+        cd "$cache/$mirrordir/$_dn" || continue
+        tar -x -C / -f "$_bn"
+
+        # Atualizar banco de dados (POSIX compliant)
+        _tmp_db="/etc/setup/installed.db.tmp"
+        _inserted=0
+        set -- $(cat /etc/setup/installed.db)
+        while [ $# -gt 0 ]; do
+            _line_pkg="$1"
+            _rest="$2"
+            shift 2
+            if [ "$_inserted" = 0 ]; then
+                _result=$(printf "%s\n%s" "$pkg" "$_line_pkg" | sort | head -n 1)
+                if [ "$_result" = "$pkg" ] && [ "$pkg" != "$_line_pkg" ]; then
+                    echo "$pkg $_bn 0"
+                    _inserted=1
+                fi
+            fi
+            echo "$_line_pkg $_rest"
+        done > "$_tmp_db"
+        if [ "$_inserted" = 0 ]; then
+            echo "$pkg $_bn 0" >> "$_tmp_db"
+        fi
+        mv "$_tmp_db" /etc/setup/installed.db
+
+        # Verificar dependências
+        if [ -z "$nodeps" ]; then
+            _requires=$(sed -n "/^@ $pkg$/,/^@/p" setup.ini | grep "^requires:" | sed 's/requires: //')
+            if [ -n "$_requires" ]; then
+                echo "Package $pkg requires the following packages, installing:"
+                echo "$_requires"
+                _wr=0
+                for _package in $_requires; do
+                    if grep -q "^$_package " /etc/setup/installed.db 2> /dev/null; then
+                        echo "Package $_package is already installed, skipping"
+                        continue
+                    fi
+                    apt_install "$_package" || _wr=$((_wr + 1))
+                done
+                if [ "$_wr" -ne 0 ]; then
+                    echo "some required packages did not install, continuing"
+                fi
+            fi
+        fi
+
+        # Executar scripts postinstall
+        if [ -z "$noscripts" ]; then
+            for _script in /etc/postinstall/*.sh; do
+                if [ -f "$_script" ]; then
+                    echo "Running $_script"
+                    sh "$_script"
+                    mv "$_script" "$_script.done"
+                fi
+            done
+        fi
+
+        echo "Package $pkg installed"
+        unset _dn _bn _requires _package _wr _script
+    done
+    unset pkg
+}
+
+apt_remove()
+{
+    [ $# -eq 0 ] && {
+        warn "Nenhum pacote especificado."
+        return 1
+    }
+
+    cd /etc || return 1
+
+    for pkg in "$@"; do
+        if ! grep -q "^$pkg " setup/installed.db 2> /dev/null; then
+            echo "Package $pkg is not installed, skipping"
+            continue
+        fi
+
+        if [ ! -f "setup/$pkg.lst.gz" ]; then
+            warn "Package manifest missing, cannot remove $pkg. Exiting"
+            return 1
+        fi
+
+        gzip -d -k "setup/$pkg.lst.gz" 2> /dev/null || gunzip -c "setup/$pkg.lst.gz" > "setup/$pkg.lst"
+
+        echo "Removing $pkg"
+
+        if [ -f "preremove/$pkg.sh" ]; then
+            sh "preremove/$pkg.sh"
+            rm -f "preremove/$pkg.sh"
+        fi
+
+        set -- $(cat "setup/$pkg.lst")
+        while [ $# -gt 0 ]; do
+            [ -f "/$1" ] && rm -f "/$1"
+            shift
+        done
+
+        set -- $(cat "setup/$pkg.lst")
+        while [ $# -gt 0 ]; do
+            [ -d "/$1" ] && rmdir "/$1" 2> /dev/null
+            shift
+        done
+
+        rm -f "setup/$pkg.lst.gz" "postinstall/$pkg.sh.done" "setup/$pkg.lst"
+        sed "/^$pkg /d" setup/installed.db > setup/installed.db.tmp
+        mv setup/installed.db.tmp setup/installed.db
+        echo "Package $pkg removed"
+        unset _each
+    done
+    unset pkg
+}
+
+apt_download()
+{
+    [ $# -eq 0 ] && {
+        warn "Nenhum pacote especificado."
+        return 1
+    }
+
+    find_workspace || return 1
+
+    for pkg in "$@"; do
+        _download "$pkg"
+    done
+    unset pkg
+}
+
+apt_listfiles()
+{
+    [ $# -eq 0 ] && {
+        warn "Nenhum pacote especificado."
+        return 1
+    }
+
+    find_workspace || return 1
+
+    for pkg in "$@"; do
+        if [ ! -f "/etc/setup/$pkg.lst.gz" ]; then
+            _download "$pkg"
+        fi
+        gzip -cd "/etc/setup/$pkg.lst.gz"
+    done
+    unset pkg
+}
+
+apt_searchall()
+{
+    [ $# -eq 0 ] && {
+        warn "Nenhum pacote especificado."
+        return 1
+    }
+
+    cd /tmp || return 1
+
+    for _p in "$@"; do
+        _qs=$(printf 'text=1&arch=%s&grep=%s' "$_arch" "$_p")
+        wget_compat "cygwin.com/cgi-bin2/package-grep.cgi?$_qs" || continue
+        if [ -f matches ]; then
+            set -- $(tail -n +2 matches | sed '
+            /-debuginfo-/d
+            /^cygwin32-/d
+            s/-[0-9].*//' | uniq)
+            _prev=""
+            for _line in "$@"; do
+                [ "$_line" != "$_prev" ] && echo "$_line"
+                _prev="$_line"
+            done
+            rm -f matches
+        fi
+    done
+    unset _p _qs
+}
+
+apt_mirror()
+{
+    find_workspace || return 1
+
+    if [ $# -gt 0 ]; then
+        _new_mirror="$1"
+        grep -v "last-mirror" /etc/setup/setup.rc > /etc/setup/setup.rc.tmp 2> /dev/null
+        printf "last-mirror\n\t%s\n" "$_new_mirror" >> /etc/setup/setup.rc.tmp
+        mv /etc/setup/setup.rc.tmp /etc/setup/setup.rc
+        echo "Mirror set to $_new_mirror."
+    else
+        echo "$mirror"
+    fi
+    unset _new_mirror
+}
+
+apt_cache()
+{
+    find_workspace || return 1
+
+    if [ $# -gt 0 ]; then
+        _new_cache="$1"
+        grep -v "last-cache" /etc/setup/setup.rc > /etc/setup/setup.rc.tmp 2> /dev/null
+        printf "last-cache\n\t%s\n" "$_new_cache" >> /etc/setup/setup.rc.tmp
+        mv /etc/setup/setup.rc.tmp /etc/setup/setup.rc
+        echo "Cache set to $_new_cache."
+    else
+        echo "$cache"
+    fi
+    unset _new_cache
+}
+
+# Lógica Principal (Dispatcher)
+[ $# -eq 0 ] && {
+    printf "%s" "$usage"
+    exit 0
+}
+
+# Processar stdin se necessário
+if [ -p /dev/stdin ]; then
+    set -- $(cat) "$@"
+fi
+
+# Processar opções
+nodeps=""
+noscripts=""
+command=""
+pks=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --nodeps)
+            nodeps=1
+            shift
+            ;;
+        --noscripts)
+            noscripts=1
+            shift
+            ;;
+        --version)
+            printf "%s" "$version"
+            exit 0
+            ;;
+        update)
+            command="$1"
+            shift
+            ;;
+        list | cache | remove | depends | listall | download | listfiles | \
+            show | mirror | search | install | category | rdepends | searchall)
+            if [ -n "$command" ]; then
+                pks="$pks $1"
+            else
+                command="$1"
+            fi
+            shift
+            ;;
+        *)
+            pks="$pks $1"
+            shift
+            ;;
+    esac
+done
+
+# Executar comando
+if [ -z "$command" ]; then
+    printf "%s" "$usage"
+    exit 1
+fi
+
+case "$command" in
+    install) apt_install $pks ;;
+    remove) apt_remove $pks ;;
+    update) apt_update ;;
+    show) apt_show $pks ;;
+    list) apt_list $pks ;;
+    listall) apt_listall $pks ;;
+    listfiles) apt_listfiles $pks ;;
+    depends) apt_depends $pks ;;
+    rdepends) apt_rdepends $pks ;;
+    download) apt_download $pks ;;
+    search) apt_search $pks ;;
+    searchall) apt_searchall $pks ;;
+    category) apt_category $pks ;;
+    mirror) apt_mirror $pks ;;
+    cache) apt_cache $pks ;;
+    *)
+        printf "%s" "$usage"
+        exit 1
+        ;;
+esac
+
+unset command pks nodeps noscripts

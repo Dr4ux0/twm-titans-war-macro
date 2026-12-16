@@ -1,0 +1,37 @@
+# $HOME/$twm_dir/league.sh
+# (c) 2019-26 Ueliton Alves
+# License: CC BY-NC-SA 4.0
+
+league()
+{
+    (
+        w3m -cookie -o http_proxy=$PROXY -o accept_encoding=UTF-8 -debug -dump_source "${URL}/quest/" -o user_agent="$vUserAgent" > $TMP/SRC
+    ) > /dev/null 2>&1 &
+    time_exit 20
+    if grep -q -o -E '/league/[?]quest_t[=]quest&quest_id[=]7&qz[=][a-z0-9]+' $TMP/SRC; then
+        printf "$(G_T "league") ...\n"
+        for num in $(seq 5 -1 1); do
+            (
+                w3m -cookie -o http_proxy=$PROXY -o accept_encoding=UTF-8 -debug -dump_source "${URL}/league/" -o user_agent="$vUserAgent" > $TMP/SRC
+            ) > /dev/null 2>&1 &
+            time_exit 20
+            ATK=$(grep -o -E '/league/fight/[0-9]{1,4}/[?]r[=][0-9]+' $TMP/SRC | sed -n '4p')
+            (
+                w3m -cookie -o http_proxy=$PROXY -o accept_encoding=UTF-8 -debug -dump_source "${URL}${ATK}" -o user_agent="$vUserAgent" > $TMP/SRC
+            ) > /dev/null 2>&1 &
+            time_exit 20
+        done
+        (
+            w3m -cookie -o http_proxy=$PROXY -o accept_encoding=UTF-8 -debug -dump_source "${URL}/quest/" -o user_agent="$vUserAgent" > $TMP/SRC
+        ) > /dev/null 2>&1 &
+        time_exit 20
+        QUEST_END=$(grep -o -E '/quest/end/7[?]r[=][0-9]+' $TMP/SRC)
+        if [ ! -z $QUEST_END ]; then
+            (
+                w3m -cookie -o http_proxy=$PROXY -o accept_encoding=UTF-8 -debug -dump_source "${URL}${QUEST_END}" -o user_agent="$vUserAgent" > $TMP/SRC
+            ) > /dev/null 2>&1 &
+            time_exit 20
+        fi
+        printf "$(G_T "league") (✔)\n"
+    fi
+}
