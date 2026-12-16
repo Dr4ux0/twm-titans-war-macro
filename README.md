@@ -39,7 +39,9 @@ git clone https://github.com/Dr4ux0/twm-titans-war-macro.git "$HOME/twm"
 > [!WARNING]
 > **Não use o `easyinstall.sh` para instalar este fork.** Ele baixa o código de `ueliton.surge.sh`, e não deste repositório, por HTTP e sem verificação de integridade.
 
-## Uso
+## Como usar
+
+### 1. Iniciar
 
 ```sh
 sh "$HOME/twm/play.sh"       # modo padrão
@@ -47,7 +49,44 @@ sh "$HOME/twm/play.sh" -cl   # prioridade Coliseu
 sh "$HOME/twm/play.sh" -cv   # modo caverna
 ```
 
-Para interromper, use `Ctrl+C` ou feche o terminal.
+Outra opção é entrar na pasta `twm` e executar com `bash`:
+
+```sh
+cd "$HOME/twm"
+bash play.sh
+```
+
+Ou com `./`, dando permissão de execução na primeira vez:
+
+```sh
+cd "$HOME/twm"
+chmod +x play.sh
+./play.sh
+```
+
+As opções `-cl` e `-cv` funcionam do mesmo jeito, por exemplo `./play.sh -cl`.
+
+### 2. Primeira execução
+
+Digite a opção e pressione `Enter` em cada etapa:
+
+1. **Idioma:** `9` para Português.
+2. **Servidor:** `1` para Brasil (ou o número do seu servidor na lista).
+3. **User-Agent:** `2` para automático, ou `1` para informar o seu.
+4. **Login:** usuário e senha do jogo. A senha não aparece enquanto você digita.
+5. **Alianças** (não aparece no modo caverna):
+   - `1`: aliados em todas as batalhas
+   - `2`: apenas no Coliseu e no Rei dos Imortais
+   - `3`: apenas nos Altares, Coliseu de Clãs e Torneio de Clãs
+   - `4`: não fazer nada
+
+### 3. Próximas execuções
+
+As configurações ficam salvas. Para refazê-las, pressione `Enter` nos primeiros 5 segundos, quando o script avisar. Para entrar com outra conta, pressione `Enter` quando ele mostrar o nome da conta atual.
+
+### 4. Durante a execução
+
+O bot age sozinho nos horários dos eventos. Deixe o terminal aberto. Para interromper, use `Ctrl+C` ou feche o terminal.
 
 ## Riscos conhecidos
 
