@@ -66,6 +66,16 @@ chmod +x play.sh
 
 As opções `-cl` e `-cv` funcionam do mesmo jeito, por exemplo `./play.sh -cl`.
 
+#### Qual modo usar?
+
+| Modo | Comando | O que faz |
+|---|---|---|
+| Padrão | `./play.sh` | Segue a agenda de batalhas e eventos e faz as rotinas entre eles (arena, caverna, missões etc.). Só entra em caverna contínua ou luta no Coliseu em sequência quando há missão para isso. |
+| Coliseu (`-cl`) | `./play.sh -cl` | Segue a mesma agenda e, nos intervalos, também luta na Arena e no Coliseu. |
+| Caverna (`-cv`) | `./play.sh -cv` | Fica somente na caverna, em repetição: coleta, acelera, desce e foge de ataques. Se você tiver clã, pede ajuda a ele. **Não participa dos eventos agendados.** |
+
+Use só uma opção por vez. Para trocar de modo, interrompa com `Ctrl+C` e inicie novamente.
+
 ### 2. Primeira execução
 
 Digite a opção e pressione `Enter` em cada etapa:
