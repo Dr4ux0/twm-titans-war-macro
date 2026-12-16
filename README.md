@@ -117,4 +117,6 @@ rm -rf "$HOME/.ueliton/twm"   # configurações e dados de sessão
 
 Projeto original: Copyright (c) 2019-2026 **Ueliton Alves Dos Santos**. Colaborador: @_hviegas.
 
+Colaborador deste fork: @Dr4ux0 (documentação).
+
 Distribuído sob a licença [Creative Commons Atribuição-NãoComercial-CompartilhaIgual 4.0 Internacional (CC BY-NC-SA 4.0)](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.pt-br). Este fork mantém a mesma licença: é preciso dar crédito, indicar as alterações e não usar para fins comerciais.
