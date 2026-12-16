@@ -1,181 +1,71 @@
-Copyright (c) 2019-2026 Ueliton Alves Dos Santos
-Licensed under the Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International License
-# TWM (Titans War Manager)
-Ferramentas de gerenciamento e assistência para titanswar.net em todos os servidores
+# TWM (Titans War Manager) — Fork
 
+> [!IMPORTANT]
+> **Este é um fork não oficial** do [TWM original](https://git.disroot.org/Ue1i7on/twm), criado por **Ueliton Alves Dos Santos**.
+> Este fork não é mantido nem endossado pelo autor original. Problemas daqui devem ser reportados neste repositório, não no projeto original.
 
-**Nível 16+ e 50 pontos de treinamento necessários para participar de algumas batalhas**
+## Sobre
 
-***Instruções para iPhone e Android 7 ou superior***
+Conjunto de scripts shell que automatiza tarefas no jogo de navegador titanswar.net. Usa o `w3m` para fazer login, acompanhar os horários dos eventos, participar de batalhas e coletar missões e recompensas.
 
-[![asciicast](https://asciinema.org/a/5tjdRTdLSgCu1ciDKeBBVgUu0.svg)](https://tube.tchncs.de/w/5i2ELTdjbnhgAV2zMVACgM?start=13s&stop=17m10s&autoplay=1)
+Alguns eventos exigem **nível 16+ e 50 pontos de treinamento**.
 
-1️⃣　No iPhone, abra o aplicativo iSH (https://ish.app/).
-> Em seguida, digite ou copie e cole para atualizar as listas de pacotes
+## Alterações em relação ao original
 
-```sh
-apk update
-```
-• No Android, abra o aplicativo Termux ([https://termux.dev/en/](https://termux.dev))
->Em seguida, digite ou cole os comandos abaixo para atualizar os pacotes.
->* Podem surgir dúvidas.
->* Para duas opções (Y/n) responda Y
-* Para múltiplas opções (Y/I/N/O/D/Z) basta pressionar ENTER para prosseguir.
+- README reescrito para identificar o fork e documentar riscos conhecidos.
+- Nenhuma alteração no código até o momento.
+
+## Instalação
+
+Instale as dependências:
 
 ```sh
-pkg update -y ; pkg upgrade
+# Android (Termux)
+pkg install git w3m termux-api procps coreutils ncurses-utils
+
+# iPhone (iSH)
+apk add git curl w3m procps coreutils tzdata
+
+# Debian, Ubuntu e WSL
+sudo apt-get install git curl w3m procps coreutils
 ```
-2️⃣　Digite ou copie e cole este comando para baixar os pacotes necessários
+
+Clone este fork em `$HOME/twm`:
 
 ```sh
-apk add curl ; apk add w3m ; apk add procps ; apk add coreutils ; apk add --no-cache tzdata
+git clone https://github.com/Dr4ux0/twm-titans-war-macro.git "$HOME/twm"
 ```
-```sh
-pkg install w3m termux-api procps coreutils ncurses-utils 
-```
-3️⃣　Copie e cole este comando para baixar o instalador do twm (O link faz parte do comando)
 
-```sh
-curl https://git.disroot.org/Ue1i7on/twm/raw/branch/main/easyinstall.sh -L -O
-```
-4️⃣　Conceda permissão de execução ao instalador
+> [!WARNING]
+> **Não use o `easyinstall.sh` para instalar este fork.** Ele baixa o código de `ueliton.surge.sh`, e não deste repositório, por HTTP e sem verificação de integridade.
+
+## Uso
 
 ```sh
-chmod 0755 easyinstall.sh
+sh "$HOME/twm/play.sh"       # modo padrão
+sh "$HOME/twm/play.sh" -cl   # prioridade Coliseu
+sh "$HOME/twm/play.sh" -cv   # modo caverna
 ```
 
-5️⃣　Copie e cole este comando para instalar o twm
+Para interromper, use `Ctrl+C` ou feche o terminal.
+
+## Riscos conhecidos
+
+- A senha é salva apenas codificada (octal + base64), **não criptografada**.
+- O tráfego do jogo, incluindo o login, pode seguir por HTTP e por proxies com IPs fixos (`svproxy.sh`).
+- O uso de bots pode violar as regras do jogo e levar à punição da conta.
+
+Use uma senha exclusiva para o jogo.
+
+## Desinstalação
 
 ```sh
-./easyinstall.sh
+rm -rf "$HOME/twm"
+rm -rf "$HOME/.ueliton/twm"   # configurações e dados de sessão
 ```
 
-6️⃣　Para executar o twm
+## Créditos e licença
 
-```sh
-./twm/play.sh
-```
+Projeto original: Copyright (c) 2019-2026 **Ueliton Alves Dos Santos**. Colaborador: @_hviegas.
 
-• Executar no modo caverna
-
-```sh
-./twm/play.sh -cv
-```
-
-• Modo de prioridade Coliseu
-
-
-```sh
-./twm/play.sh -cl
-```
-
-* Para interromper use `Ctrl c` ou force a parada dos Aplicativos.
-
-* Para desinstalar os scripts em ambos os sistemas:
-
-```sh
-rm -rf $HOME/twm
-```
-
-* Remover atalho de inicialização do Termux no Android:
-
-```sh
-rm -rf $HOME/.termux/boot/play.sh
-```
-***
-***Distribuição Linux alternativa ou baseada em Debian e Ubuntu - [Windows WSL](https://balta-io.translate.goog/blog/wsl?_x_tr_sl=pt&_x_tr_tl=en&_x_tr_hl=en&_x_tr_pto=wapp)***
-
->1 - No emulador de terminal, digite ou copie e cole para atualizar as listas de pacotes:
-
-```sh
-sudo apt-get update -y
-```
-
->2 - Digite ou copie e cole este comando para baixar os pacotes necessários:
-
-```sh
-sudo apt-get install curl w3m procps -y
-```
-
-Opcional:
-```sh
-sudo apt-get install coreutils dnsutils-y
-```
-
->3 - Copie e cole este comando para baixar o instalador do twm (O link faz parte do comando):
-
-```sh
-curl https://git.disroot.org/Ue1i7on/twm/raw/branch/main/easyinstall.sh -L -O
-```
-
->4 - Conceda permissão de execução ao instalador:
-
-```sh
-chmod 0755 easyinstall.sh
-```
->5 - Copie e cole este comando para instalar o twm:
-
-```sh
-./easyinstall.sh
-```
-
->6 - Comando para executar o twm:
-
-```sh
-./twm/play.sh
-```
-
-• Executar no modo caverna:
-
-```sh
-./twm/play.sh -cv
-```
-
-• Modo de Prioridade Coliseu:
-
-```sh
-./twm/play.sh -cl
-```
-
-`Para interromper (CTRL c)`
-***
-***Windows com Cygwin***
-
->1 - Abra o programa Cygwin(https://www.cygwin.com/setup-x86_64.exe) or (https://www.cygwin.com/setup-x86.exe) como administrador no Windows. Durante a instalação, selecione qualquer link e depois clique em Avançar até concluir. Em seguida, como administrador, abra o Terminal Cygwin que foi instalado. Digite ou copie e cole o comando abaixo para baixar o instalador do twm (O link faz parte do comando):
-
-```sh
-curl https://git.disroot.org/Ue1i7on/twm/raw/branch/main/easyinstall.sh -L -O
-```
-
->2 - Conceda permissão de execução ao instalador:
-
-```sh
-chmod 0755 easyinstall.sh
-```
->3 - Copie e cole este comando para instalar o twm:
-
-```sh
-./easyinstall.sh
-```
-
->4 - Para executar o twm:
-
-```sh
-./twm/play.sh
-```
-
-• Executar no modo caverna:
-
-```sh
-./twm/play.sh -cv
-```
-
-• Modo de Prioridade Coliseu:
-
-```sh
-./twm/play.sh -cl
-```
-
-`Para interromper (CTRL c) ou feche o programa Cygwin`
-
-***
+Distribuído sob a licença [Creative Commons Atribuição-NãoComercial-CompartilhaIgual 4.0 Internacional (CC BY-NC-SA 4.0)](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.pt-br). Este fork mantém a mesma licença: é preciso dar crédito, indicar as alterações e não usar para fins comerciais.
